@@ -1,0 +1,175 @@
+@page "/orders/new"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject IOrderService OrderService
+@inject AppDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>طلب جديد — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">إنشاء طلب جديد</h1>
+        <p class="page-subheading">إدخال يدوي للطلبات (التواصل الاجتماعي / الهاتف / المتجر)</p>
+    </div>
+    <a href="/orders" class="btn btn-outline">→ رجوع</a>
+</div>
+
+@if (!string.IsNullOrEmpty(_errorMessage))
+{
+    <div class="alert alert-danger">@_errorMessage</div>
+}
+
+<div class="grid-2">
+    <!-- Customer & Order Info -->
+    <div class="card">
+        <div class="card-title">بيانات العميل والطلب</div>
+
+        <div class="form-group">
+            <label class="form-label">القناة *</label>
+            <select class="form-control" @bind="_channel">
+                <option value="Website">🌐 الموقع</option>
+                <option value="SocialMedia">📱 التواصل الاجتماعي</option>
+                <option value="InStore">🏪 المتجر</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">العميل *</label>
+            <select class="form-control" @bind="_customerId">
+                <option value="0">— اختر العميل —</option>
+                @foreach (var c in _customers)
+                {
+                    <option value="@c.CustomerId">@c.FullName (@c.Phone)</option>
+                }
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">ملاحظات</label>
+            <textarea class="form-control" rows="3" @bind="_notes" placeholder="أي تعليمات خاصة..."></textarea>
+        </div>
+    </div>
+
+    <!-- Items -->
+    <div class="card">
+        <div class="card-title">أصناف الطلب</div>
+
+        @foreach (var item in _items)
+        {
+            <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+                <select class="form-control" style="flex:2" @bind="item.ProductId" @bind:after="() => OnProductSelected(item)">
+                    <option value="0">— اختر المنتج —</option>
+                    @foreach (var p in _products)
+                    {
+                        var inv = _inventories.FirstOrDefault(i => i.ProductId == p.ProductId);
+                        var avail = inv?.QuantityAvailable ?? 0;
+                        <option value="@p.ProductId" disabled="@(avail == 0)">
+                            @p.Name (@p.Brand) — @p.SalePrice.ToString("N0") ج.م — متاح: @avail
+                        </option>
+                    }
+                </select>
+                <input type="number" class="form-control" style="width:70px" min="1" @bind="item.Quantity" placeholder="الكمية" />
+                <button class="btn btn-danger btn-sm" @onclick="() => RemoveItem(item)">✕</button>
+            </div>
+        }
+
+        <button class="btn btn-outline btn-sm mt-16" @onclick="AddItem">+ إضافة صنف</button>
+
+        <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:14px">
+            <div style="display:flex;justify-content:space-between;font-size:15px">
+                <span class="fw-600">الإجمالي التقديري</span>
+                <span class="fw-600 text-accent">@GetTotal().ToString("N2") ج.م</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div style="margin-top:20px;display:flex;gap:12px">
+    <button class="btn btn-primary" @onclick="SubmitOrderAsync" disabled="@_submitting">
+        @(_submitting ? "جاري الإنشاء..." : "✅ إنشاء الطلب")
+    </button>
+    <a href="/orders" class="btn btn-outline">إلغاء</a>
+</div>
+
+@code {
+    private string _channel = "SocialMedia";
+    private int _customerId;
+    private string _notes = "";
+    private string _errorMessage = "";
+    private bool _submitting;
+    private string _userId = "";
+
+    private List<Customer> _customers = [];
+    private List<Product> _products = [];
+    private List<Inventory> _inventories = [];
+    private List<OrderItemInput> _items = [new()];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.Identity?.Name ?? "system";
+
+        _customers   = await Db.Customers.Where(c => c.CustomerId > 0).ToListAsync();
+        _products    = await Db.Products.Where(p => p.IsActive).ToListAsync();
+        _inventories = await Db.Inventories.ToListAsync();
+    }
+
+    private void AddItem() => _items.Add(new());
+    private void RemoveItem(OrderItemInput item) { if (_items.Count > 1) _items.Remove(item); }
+
+    private void OnProductSelected(OrderItemInput item)
+    {
+        var product = _products.FirstOrDefault(p => p.ProductId == item.ProductId);
+        if (product != null) item.UnitPrice = product.SalePrice;
+    }
+
+    private decimal GetTotal() => _items.Sum(i => i.Quantity * i.UnitPrice);
+
+    private async Task SubmitOrderAsync()
+    {
+        _errorMessage = "";
+
+        if (_customerId == 0) { _errorMessage = "الرجاء اختيار العميل."; return; }
+        if (!_items.Any(i => i.ProductId > 0)) { _errorMessage = "أضف صنفاً واحداً على الأقل."; return; }
+        if (_items.Any(i => i.ProductId > 0 && i.Quantity < 1)) { _errorMessage = "يجب أن تكون جميع الكميات ≥ 1."; return; }
+
+        _submitting = true;
+        try
+        {
+            var order = new Order
+            {
+                CustomerId      = _customerId,
+                Channel         = Enum.Parse<OrderChannel>(_channel),
+                Notes           = _notes,
+                CreatedByUserId = _userId
+            };
+
+            var items = _items
+                .Where(i => i.ProductId > 0)
+                .Select(i => new OrderItem
+                {
+                    ProductId = i.ProductId,
+                    Quantity  = i.Quantity,
+                    UnitPrice = i.UnitPrice
+                }).ToList();
+
+            var created = await OrderService.CreateOrderAsync(order, items);
+            Nav.NavigateTo($"/orders/{created.OrderId}");
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+            _submitting = false;
+        }
+    }
+
+    private class OrderItemInput
+    {
+        public int ProductId { get; set; }
+        public int Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; }
+    }
+}

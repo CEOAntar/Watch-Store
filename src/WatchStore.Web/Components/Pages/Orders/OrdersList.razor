@@ -1,0 +1,162 @@
+@page "/orders"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject IOrderService OrderService
+@inject NavigationManager Nav
+
+<PageTitle>الطلبات — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">الطلبات</h1>
+        <p class="page-subheading">جميع الطلبات عبر كافة القنوات</p>
+    </div>
+    <a href="/orders/new" class="btn btn-primary">➕ طلب جديد</a>
+</div>
+
+<!-- Filters -->
+<div class="card" style="margin-bottom:20px;padding:16px">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <select class="form-control" style="width:160px" @bind="_filterChannel">
+            <option value="">كل القنوات</option>
+            <option value="Website">🌐 الموقع</option>
+            <option value="SocialMedia">📱 التواصل الاجتماعي</option>
+            <option value="InStore">🏪 المتجر</option>
+        </select>
+        <select class="form-control" style="width:160px" @bind="_filterStatus">
+            <option value="">كل الحالات</option>
+            @foreach (var s in Enum.GetValues<OrderStatus>())
+            {
+                <option value="@s">@StatusNameAr(s)</option>
+            }
+        </select>
+        <button class="btn btn-outline btn-sm" @onclick="LoadOrdersAsync">🔍 بحث</button>
+        <button class="btn btn-outline btn-sm" @onclick="ClearFilters">✕ مسح</button>
+        <span class="text-muted" style="margin-right:auto">@_orders.Count طلب</span>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="spinner"></div>
+}
+else if (!_orders.Any())
+{
+    <div class="empty-state">
+        <div class="empty-state-icon">📭</div>
+        <h3>لا توجد طلبات</h3>
+        <p>جرّب تعديل الفلاتر أو أنشئ طلباً جديداً.</p>
+    </div>
+}
+else
+{
+    <div class="table-container">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>رقم الطلب</th>
+                    <th>العميل</th>
+                    <th>القناة</th>
+                    <th>الحالة</th>
+                    <th>الأصناف</th>
+                    <th>الإجمالي</th>
+                    <th>التاريخ</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var o in _orders)
+                {
+                    <tr>
+                        <td class="text-accent fw-600">@o.OrderNumber</td>
+                        <td>@o.Customer?.FullName</td>
+                        <td><span class="badge @GetChannelBadge(o.Channel)">@ChannelIcon(o.Channel) @ChannelNameAr(o.Channel)</span></td>
+                        <td><span class="badge @GetStatusBadge(o.Status)">@StatusNameAr(o.Status)</span></td>
+                        <td class="text-muted">@o.Items.Count</td>
+                        <td class="fw-600">@o.TotalAmount.ToString("N2") ج.م</td>
+                        <td class="text-muted">@o.CreatedAt.ToLocalTime().ToString("d MMM، HH:mm", new System.Globalization.CultureInfo("ar-EG"))</td>
+                        <td>
+                            <a href="/orders/@o.OrderId" class="btn btn-outline btn-sm">عرض</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private List<Order> _orders = [];
+    private string _filterChannel = "";
+    private string _filterStatus = "";
+
+    protected override async Task OnInitializedAsync() => await LoadOrdersAsync();
+
+    private async Task LoadOrdersAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        OrderChannel? channel = Enum.TryParse<OrderChannel>(_filterChannel, out var ch) ? ch : null;
+        OrderStatus? status = Enum.TryParse<OrderStatus>(_filterStatus, out var st) ? st : null;
+        _orders = await OrderService.GetAllAsync(channel, status);
+
+        _loading = false;
+    }
+
+    private async Task ClearFilters()
+    {
+        _filterChannel = "";
+        _filterStatus = "";
+        await LoadOrdersAsync();
+    }
+
+    private static string StatusNameAr(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending    => "قيد الانتظار",
+        OrderStatus.Confirmed  => "مؤكد",
+        OrderStatus.Preparing  => "قيد التجهيز",
+        OrderStatus.Ready      => "جاهز",
+        OrderStatus.Shipped    => "تم الشحن",
+        OrderStatus.Completed  => "مكتمل",
+        OrderStatus.Cancelled  => "ملغي",
+        _ => ""
+    };
+
+    private static string ChannelNameAr(OrderChannel c) => c switch
+    {
+        OrderChannel.Website     => "الموقع",
+        OrderChannel.SocialMedia => "التواصل الاجتماعي",
+        OrderChannel.InStore     => "المتجر",
+        _ => ""
+    };
+
+    private static string GetStatusBadge(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending   => "badge-pending",
+        OrderStatus.Confirmed => "badge-confirmed",
+        OrderStatus.Preparing => "badge-preparing",
+        OrderStatus.Ready     => "badge-ready",
+        OrderStatus.Shipped   => "badge-shipped",
+        OrderStatus.Completed => "badge-completed",
+        OrderStatus.Cancelled => "badge-cancelled",
+        _ => ""
+    };
+
+    private static string GetChannelBadge(OrderChannel c) => c switch
+    {
+        OrderChannel.Website     => "badge-website",
+        OrderChannel.SocialMedia => "badge-social",
+        OrderChannel.InStore     => "badge-instore",
+        _ => ""
+    };
+
+    private static string ChannelIcon(OrderChannel c) => c switch
+    {
+        OrderChannel.Website     => "🌐",
+        OrderChannel.SocialMedia => "📱",
+        OrderChannel.InStore     => "🏪",
+        _ => ""
+    };
+}

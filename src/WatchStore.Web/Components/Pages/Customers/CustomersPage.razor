@@ -1,0 +1,82 @@
+@page "/customers"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject AppDbContext Db
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>العملاء — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">العملاء</h1>
+        <p class="page-subheading">جميع ملفات العملاء عبر كافة القنوات</p>
+    </div>
+</div>
+
+<div class="table-container">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>الكود</th>
+                <th>الاسم</th>
+                <th>الهاتف</th>
+                <th>البريد</th>
+                <th>العنوان</th>
+                <th>القناة</th>
+                <th>VIP</th>
+                <th>الطلبات</th>
+                <th>إجمالي المشتريات</th>
+                <th>عميل منذ</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in _customers)
+            {
+                var orderCount  = c.Orders.Count;
+                var totalSpend  = c.Orders.Where(o => o.Status == OrderStatus.Completed).Sum(o => o.TotalAmount);
+                <tr>
+                    <td class="text-accent fw-600" style="font-family:'JetBrains Mono',monospace;font-size:12px">@c.CustomerCode</td>
+                    <td class="fw-600">
+                        @c.FullName
+                        @if (c.IsVip) { <span class="badge badge-confirmed" style="margin-right:6px;font-size:10px">⭐ VIP</span> }
+                    </td>
+                    <td class="text-muted">@c.Phone</td>
+                    <td class="text-muted">@(c.Email ?? "—")</td>
+                    <td class="text-muted" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@(c.Address ?? "—")</td>
+                    <td><span class="badge @GetChannelBadge(c.PreferredChannel)">@ChannelNameAr(c.PreferredChannel)</span></td>
+                    <td>@(c.IsVip ? "نعم" : "—")</td>
+                    <td>@orderCount</td>
+                    <td class="fw-600 text-accent">@totalSpend.ToString("N0") ج.م</td>
+                    <td class="text-muted">@c.CreatedAt.ToString("MMM yyyy", new System.Globalization.CultureInfo("ar-EG"))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private List<Customer> _customers = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _customers = await Db.Customers
+            .Include(c => c.Orders)
+            .OrderByDescending(c => c.IsVip)
+            .ThenBy(c => c.CustomerCode)
+            .ToListAsync();
+    }
+
+    private static string ChannelNameAr(OrderChannel c) => c switch
+    {
+        OrderChannel.Website => "الموقع", OrderChannel.SocialMedia => "التواصل الاجتماعي",
+        OrderChannel.InStore => "المتجر", _ => ""
+    };
+
+    private static string GetChannelBadge(OrderChannel c) => c switch
+    {
+        OrderChannel.Website     => "badge-website",
+        OrderChannel.SocialMedia => "badge-social",
+        OrderChannel.InStore     => "badge-instore",
+        _ => ""
+    };
+}

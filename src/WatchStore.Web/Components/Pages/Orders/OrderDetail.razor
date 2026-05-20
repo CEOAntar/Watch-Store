@@ -1,0 +1,176 @@
+@page "/orders/{OrderId:int}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject IOrderService OrderService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>تفاصيل الطلب — متجر الساعات</PageTitle>
+
+@if (_loading)
+{
+    <div class="spinner"></div>
+}
+else if (_order == null)
+{
+    <div class="alert alert-danger">الطلب غير موجود.</div>
+}
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="page-heading">@_order.OrderNumber</h1>
+            <p class="page-subheading">@ChannelNameAr(_order.Channel) • @_order.CreatedAt.ToLocalTime().ToString("d MMM yyyy", new System.Globalization.CultureInfo("ar-EG"))</p>
+        </div>
+        <a href="/orders" class="btn btn-outline">→ رجوع للطلبات</a>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success")">@_message</div>
+    }
+
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-title">تفاصيل الطلب</div>
+            <table style="width:100%;border-collapse:collapse">
+                <tr><td class="text-muted" style="padding:6px 0;width:120px">الحالة</td>
+                    <td><span class="badge @GetStatusBadge(_order.Status)">@StatusNameAr(_order.Status)</span></td></tr>
+                <tr><td class="text-muted" style="padding:6px 0">القناة</td>
+                    <td><span class="badge @GetChannelBadge(_order.Channel)">@ChannelNameAr(_order.Channel)</span></td></tr>
+                <tr><td class="text-muted" style="padding:6px 0">العميل</td>
+                    <td class="fw-600">@_order.Customer?.FullName</td></tr>
+                <tr><td class="text-muted" style="padding:6px 0">الهاتف</td>
+                    <td>@_order.Customer?.Phone</td></tr>
+                <tr><td class="text-muted" style="padding:6px 0">الإجمالي</td>
+                    <td class="fw-600 text-accent">@_order.TotalAmount.ToString("N2") ج.م</td></tr>
+                @if (!string.IsNullOrEmpty(_order.Notes))
+                {
+                    <tr><td class="text-muted" style="padding:6px 0">ملاحظات</td>
+                        <td>@_order.Notes</td></tr>
+                }
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-title">تحديث الحالة</div>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+                @foreach (var (next, label, cls) in GetAllowedTransitions(_order.Status))
+                {
+                    <button class="btn @cls" @onclick="() => UpdateStatusAsync(next)">@label</button>
+                }
+                @if (!GetAllowedTransitions(_order.Status).Any())
+                {
+                    <p class="text-muted">لا توجد تحديثات متاحة.</p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card mt-16">
+        <div class="card-title">الأصناف المطلوبة</div>
+        <table class="data-table" style="margin-top:8px">
+            <thead><tr>
+                <th>المنتج</th><th>SKU</th><th>الماركة</th><th>الكمية</th><th>سعر الوحدة</th><th>المجموع</th>
+            </tr></thead>
+            <tbody>
+                @foreach (var item in _order.Items)
+                {
+                    <tr>
+                        <td class="fw-600">@item.Product?.Name</td>
+                        <td class="text-muted">@item.Product?.SKU</td>
+                        <td class="text-muted">@item.Product?.Brand</td>
+                        <td>@item.Quantity</td>
+                        <td>@item.UnitPrice.ToString("N2") ج.م</td>
+                        <td class="fw-600">@item.Subtotal.ToString("N2") ج.م</td>
+                    </tr>
+                }
+                <tr style="border-top:1px solid var(--border)">
+                    <td colspan="5" class="fw-600" style="text-align:left;padding-left:8px">الإجمالي</td>
+                    <td class="fw-600 text-accent">@_order.TotalAmount.ToString("N2") ج.م</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card mt-16">
+        <div class="card-title">سجل الحالة</div>
+        <div class="timeline" style="margin-top:12px">
+            @foreach (var log in _order.StatusLogs.OrderByDescending(l => l.ChangedAt))
+            {
+                <div class="timeline-item">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <div>
+                            <span class="badge @GetStatusBadge(log.FromStatus)">@StatusNameAr(log.FromStatus)</span>
+                            <span class="text-muted" style="margin:0 6px">←</span>
+                            <span class="badge @GetStatusBadge(log.ToStatus)">@StatusNameAr(log.ToStatus)</span>
+                        </div>
+                        <div class="timeline-date">@log.ChangedAt.ToLocalTime().ToString("d MMM، HH:mm", new System.Globalization.CultureInfo("ar-EG"))</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+    private Order? _order;
+    private bool _loading = true;
+    private string _message = "";
+    private bool _isError;
+    private string _userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.Identity?.Name ?? "system";
+        _order = await OrderService.GetByIdAsync(OrderId);
+        _loading = false;
+    }
+
+    private async Task UpdateStatusAsync(OrderStatus newStatus)
+    {
+        var ok = await OrderService.UpdateStatusAsync(OrderId, newStatus, _userId);
+        if (ok) { _order = await OrderService.GetByIdAsync(OrderId); _message = "تم تحديث الحالة بنجاح"; _isError = false; }
+        else { _message = "لا يمكن التحديث إلى هذه الحالة."; _isError = true; }
+    }
+
+    private static string StatusNameAr(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending => "قيد الانتظار", OrderStatus.Confirmed => "مؤكد",
+        OrderStatus.Preparing => "قيد التجهيز", OrderStatus.Ready => "جاهز",
+        OrderStatus.Shipped => "تم الشحن", OrderStatus.Completed => "مكتمل",
+        OrderStatus.Cancelled => "ملغي", _ => ""
+    };
+
+    private static string ChannelNameAr(OrderChannel c) => c switch
+    {
+        OrderChannel.Website => "الموقع", OrderChannel.SocialMedia => "التواصل الاجتماعي",
+        OrderChannel.InStore => "المتجر", _ => ""
+    };
+
+    private static IEnumerable<(OrderStatus, string, string)> GetAllowedTransitions(OrderStatus current) => current switch
+    {
+        OrderStatus.Pending   => [(OrderStatus.Confirmed, "✅ تأكيد", "btn-primary"), (OrderStatus.Cancelled, "✕ إلغاء", "btn-danger")],
+        OrderStatus.Confirmed => [(OrderStatus.Preparing, "🔧 تجهيز", "btn-primary"), (OrderStatus.Cancelled, "✕ إلغاء", "btn-danger")],
+        OrderStatus.Preparing => [(OrderStatus.Ready, "📫 جاهز", "btn-success"), (OrderStatus.Shipped, "🚚 شحن", "btn-primary"), (OrderStatus.Cancelled, "✕ إلغاء", "btn-danger")],
+        OrderStatus.Ready     => [(OrderStatus.Completed, "✅ مكتمل", "btn-success")],
+        OrderStatus.Shipped   => [(OrderStatus.Completed, "✅ مكتمل", "btn-success")],
+        _ => []
+    };
+
+    private static string GetStatusBadge(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending => "badge-pending", OrderStatus.Confirmed => "badge-confirmed",
+        OrderStatus.Preparing => "badge-preparing", OrderStatus.Ready => "badge-ready",
+        OrderStatus.Shipped => "badge-shipped", OrderStatus.Completed => "badge-completed",
+        OrderStatus.Cancelled => "badge-cancelled", _ => ""
+    };
+    private static string GetChannelBadge(OrderChannel c) => c switch
+    {
+        OrderChannel.Website => "badge-website", OrderChannel.SocialMedia => "badge-social",
+        OrderChannel.InStore => "badge-instore", _ => ""
+    };
+}

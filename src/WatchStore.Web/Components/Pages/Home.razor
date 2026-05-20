@@ -1,0 +1,198 @@
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject IOrderService OrderService
+@inject IInventoryService InventoryService
+
+<PageTitle>لوحة التحكم — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">لوحة التحكم</h1>
+        <p class="page-subheading">مرحباً بعودتك. إليك ما يحدث اليوم.</p>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="spinner"></div>
+}
+else
+{
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-icon gold">📦</div>
+            <div class="kpi-value">@_todayOrders.Count</div>
+            <div class="kpi-label">طلبات اليوم</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon amber">⏳</div>
+            <div class="kpi-value">@_pendingCount</div>
+            <div class="kpi-label">طلبات قيد الانتظار</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon red">⚠️</div>
+            <div class="kpi-value">@_lowStockCount</div>
+            <div class="kpi-label">منتجات منخفضة المخزون</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon green">💰</div>
+            <div class="kpi-value">@_todayRevenue.ToString("N0") ج.م</div>
+            <div class="kpi-label">إيرادات اليوم</div>
+        </div>
+    </div>
+
+    <!-- Orders by channel + Recent Orders -->
+    <div class="grid-2" style="margin-bottom:24px">
+        <!-- Channel Breakdown -->
+        <div class="card">
+            <div class="card-title">الطلبات حسب القناة — اليوم</div>
+            <div style="display:flex;flex-direction:column;gap:14px;margin-top:8px">
+                @foreach (var (channel, icon, cls) in _channels)
+                {
+                    var count = _todayOrders.Count(o => o.Channel == channel);
+                    var pct = _todayOrders.Count > 0 ? (double)count / _todayOrders.Count * 100 : 0;
+                    <div>
+                        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                            <span>@icon @ChannelNameAr(channel)</span>
+                            <span class="fw-600">@count</span>
+                        </div>
+                        <div style="background:var(--bg-primary);border-radius:4px;height:6px;overflow:hidden">
+                            <div style="height:100%;width:@(pct.ToString("F0"))%;background:var(--accent);border-radius:4px;transition:width 0.5s ease"></div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Recent Orders -->
+        <div class="card">
+            <div class="card-title">أحدث الطلبات</div>
+            @if (_todayOrders.Any())
+            {
+                <table class="data-table" style="margin-top:8px">
+                    <thead><tr>
+                        <th>رقم الطلب</th><th>العميل</th><th>القناة</th><th>الحالة</th><th>الإجمالي</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var o in _todayOrders.Take(6))
+                        {
+                            <tr>
+                                <td class="text-accent fw-600">@o.OrderNumber</td>
+                                <td>@o.Customer?.FullName</td>
+                                <td><span class="badge @GetChannelBadge(o.Channel)">@ChannelNameAr(o.Channel)</span></td>
+                                <td><span class="badge @GetStatusBadge(o.Status)">@StatusNameAr(o.Status)</span></td>
+                                <td class="fw-600">@o.TotalAmount.ToString("N0") ج.م</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <div class="empty-state-icon">📭</div>
+                    <p>لا توجد طلبات اليوم بعد</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Low Stock Alerts -->
+    @if (_lowStockItems.Any())
+    {
+        <div class="card">
+            <div class="card-title">⚠️ تنبيهات المخزون المنخفض</div>
+            <table class="data-table" style="margin-top:8px">
+                <thead><tr>
+                    <th>المنتج</th><th>الماركة</th><th>SKU</th><th>بالمخزن</th><th>محجوز</th><th>متاح</th><th>حد التنبيه</th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var inv in _lowStockItems)
+                    {
+                        <tr>
+                            <td class="fw-600">@inv.Product.Name</td>
+                            <td class="text-muted">@inv.Product.Brand</td>
+                            <td class="text-muted">@inv.Product.SKU</td>
+                            <td>@inv.QuantityOnHand</td>
+                            <td class="text-warning">@inv.QuantityReserved</td>
+                            <td class="text-danger fw-600">@inv.QuantityAvailable</td>
+                            <td class="text-muted">@inv.LowStockThreshold</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private List<Order> _todayOrders = [];
+    private int _pendingCount;
+    private int _lowStockCount;
+    private decimal _todayRevenue;
+    private List<InventoryEntity> _lowStockItems = [];
+
+    private static readonly (OrderChannel, string, string)[] _channels =
+    [
+        (OrderChannel.Website,     "🌐", "badge-website"),
+        (OrderChannel.SocialMedia, "📱", "badge-social"),
+        (OrderChannel.InStore,     "🏪", "badge-instore"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _todayOrders   = await OrderService.GetTodayOrdersAsync();
+        _pendingCount  = await OrderService.GetPendingCountAsync();
+        _lowStockItems = await InventoryService.GetLowStockItemsAsync();
+        _lowStockCount = _lowStockItems.Count;
+        _todayRevenue  = _todayOrders
+            .Where(o => o.Status == OrderStatus.Completed)
+            .Sum(o => o.TotalAmount);
+        _loading = false;
+    }
+
+    private static string StatusNameAr(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending    => "قيد الانتظار",
+        OrderStatus.Confirmed  => "مؤكد",
+        OrderStatus.Preparing  => "قيد التجهيز",
+        OrderStatus.Ready      => "جاهز",
+        OrderStatus.Shipped    => "تم الشحن",
+        OrderStatus.Completed  => "مكتمل",
+        OrderStatus.Cancelled  => "ملغي",
+        _ => ""
+    };
+
+    private static string ChannelNameAr(OrderChannel c) => c switch
+    {
+        OrderChannel.Website     => "الموقع",
+        OrderChannel.SocialMedia => "التواصل الاجتماعي",
+        OrderChannel.InStore     => "المتجر",
+        _ => ""
+    };
+
+    private static string GetStatusBadge(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending    => "badge-pending",
+        OrderStatus.Confirmed  => "badge-confirmed",
+        OrderStatus.Preparing  => "badge-preparing",
+        OrderStatus.Ready      => "badge-ready",
+        OrderStatus.Shipped    => "badge-shipped",
+        OrderStatus.Completed  => "badge-completed",
+        OrderStatus.Cancelled  => "badge-cancelled",
+        _ => ""
+    };
+
+    private static string GetChannelBadge(OrderChannel c) => c switch
+    {
+        OrderChannel.Website    => "badge-website",
+        OrderChannel.SocialMedia => "badge-social",
+        OrderChannel.InStore     => "badge-instore",
+        _ => ""
+    };
+}

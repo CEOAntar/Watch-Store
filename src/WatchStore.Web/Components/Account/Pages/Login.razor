@@ -1,0 +1,439 @@
+@page "/Account/Login"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using WatchStore.Infrastructure.Data
+
+@inject SignInManager<AppUser> SignInManager
+@inject ILogger<Login> Logger
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>تسجيل الدخول — متجر الساعات</PageTitle>
+
+<div class="login-page">
+    <div class="login-branding">
+        <div class="branding-content">
+            <div class="branding-icon">⌚</div>
+            <h1 class="branding-title">متجر الساعات</h1>
+            <p class="branding-subtitle">نظام إدارة الطلبات</p>
+            <div class="branding-divider"></div>
+            <div class="branding-features">
+                <div class="feature-item">
+                    <span class="feature-icon">📦</span>
+                    <div>
+                        <strong>طلبات موحدة</strong>
+                        <span>الموقع · التواصل · المتجر</span>
+                    </div>
+                </div>
+                <div class="feature-item">
+                    <span class="feature-icon">🏷️</span>
+                    <div>
+                        <strong>مخزون لحظي</strong>
+                        <span>لا مزيد من البيع الزائد</span>
+                    </div>
+                </div>
+                <div class="feature-item">
+                    <span class="feature-icon">📊</span>
+                    <div>
+                        <strong>تقارير ذكية</strong>
+                        <span>أداء مبيعاتك بنظرة واحدة</span>
+                    </div>
+                </div>
+            </div>
+            <p class="branding-footer">مدعوم بتقنية .NET 8 &bull; صُمم بدقة</p>
+        </div>
+    </div>
+
+    <div class="login-form-panel">
+        <div class="login-form-container">
+            <div class="login-header">
+                <h2>مرحباً بعودتك</h2>
+                <p>قم بتسجيل الدخول للمتابعة</p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="login-alert">
+                    <span>⚠️</span> @errorMessage
+                </div>
+            }
+
+            <EditForm Model="Input" method="post" OnValidSubmit="LoginUser" FormName="login">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="login-validation" role="alert" />
+
+                <div class="login-field">
+                    <label class="login-label">البريد الإلكتروني</label>
+                    <InputText @bind-Value="Input.Email" class="login-input" autocomplete="username" aria-required="true" placeholder="admin@watchstore.com" />
+                    <ValidationMessage For="() => Input.Email" class="login-field-error" />
+                </div>
+
+                <div class="login-field">
+                    <label class="login-label">كلمة المرور</label>
+                    <InputText type="password" @bind-Value="Input.Password" class="login-input" autocomplete="current-password" aria-required="true" placeholder="••••••••" />
+                    <ValidationMessage For="() => Input.Password" class="login-field-error" />
+                </div>
+
+                <div class="login-options">
+                    <label class="login-remember">
+                        <InputCheckbox @bind-Value="Input.RememberMe" />
+                        <span>تذكرني</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="login-button">
+                    تسجيل الدخول ←
+                </button>
+            </EditForm>
+
+            <div class="login-demo-hint">
+                <span>بيانات تجريبية:</span>
+                <code>admin@watchstore.com</code> / <code>Admin@123456</code>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .login-page {
+        display: flex;
+        height: 100vh;
+        width: 100vw;
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        font-family: 'Tajawal', -apple-system, sans-serif;
+        direction: rtl;
+    }
+
+    .login-branding {
+        flex: 1;
+        background: linear-gradient(145deg, #0a0a0c 0%, #12141a 40%, #1a1610 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .login-branding::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+            radial-gradient(circle at 80% 80%, rgba(200,169,97,0.08) 0%, transparent 50%),
+            radial-gradient(circle at 20% 20%, rgba(200,169,97,0.05) 0%, transparent 50%);
+    }
+
+    .branding-content {
+        position: relative;
+        z-index: 1;
+        padding: 40px;
+        max-width: 420px;
+    }
+
+    .branding-icon {
+        font-size: 56px;
+        margin-bottom: 12px;
+        filter: drop-shadow(0 4px 12px rgba(200,169,97,0.3));
+    }
+
+    .branding-title {
+        font-size: 36px;
+        font-weight: 800;
+        color: #c8a961;
+        line-height: 1;
+        margin-bottom: 6px;
+    }
+
+    .branding-subtitle {
+        font-size: 15px;
+        color: rgba(255,255,255,0.45);
+        font-weight: 400;
+        letter-spacing: 2px;
+    }
+
+    .branding-divider {
+        width: 50px;
+        height: 3px;
+        background: linear-gradient(90deg, #c8a961, #a08940);
+        border-radius: 2px;
+        margin: 28px 0;
+    }
+
+    .branding-features {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
+
+    .feature-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .feature-icon {
+        font-size: 22px;
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(200,169,97,0.08);
+        border-radius: 10px;
+        flex-shrink: 0;
+    }
+
+    .feature-item div {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .feature-item strong {
+        font-size: 14px;
+        color: #f0ece4;
+        font-weight: 600;
+    }
+
+    .feature-item span:last-child {
+        font-size: 12px;
+        color: rgba(255,255,255,0.35);
+    }
+
+    .branding-footer {
+        margin-top: 36px;
+        font-size: 11px;
+        color: rgba(255,255,255,0.2);
+        letter-spacing: 0.5px;
+    }
+
+    .login-form-panel {
+        width: 480px;
+        min-width: 400px;
+        background: #0d0e12;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 40px;
+    }
+
+    .login-form-container {
+        width: 100%;
+        max-width: 360px;
+    }
+
+    .login-header h2 {
+        font-size: 24px;
+        font-weight: 800;
+        color: #f0ece4;
+        margin-bottom: 4px;
+    }
+
+    .login-header p {
+        font-size: 13.5px;
+        color: #605c54;
+        margin-bottom: 32px;
+    }
+
+    .login-alert {
+        background: rgba(239,68,68,0.08);
+        border: 1px solid rgba(239,68,68,0.2);
+        color: #f87171;
+        padding: 12px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        margin-bottom: 24px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .login-validation {
+        color: #f87171;
+        font-size: 12px;
+        margin-bottom: 16px;
+    }
+
+    .login-field {
+        margin-bottom: 20px;
+    }
+
+    .login-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #9a9484;
+        margin-bottom: 6px;
+    }
+
+    .login-input {
+        width: 100%;
+        padding: 12px 16px;
+        background: #0a0a0c;
+        border: 1px solid rgba(200,169,97,0.1);
+        border-radius: 8px;
+        color: #f0ece4;
+        font-size: 14px;
+        font-family: inherit;
+        transition: all 0.2s ease;
+        direction: ltr;
+        text-align: right;
+    }
+
+    .login-input:focus {
+        outline: none;
+        border-color: #c8a961;
+        box-shadow: 0 0 0 3px rgba(200,169,97,0.1);
+    }
+
+    .login-input::placeholder {
+        color: #3a3730;
+    }
+
+    .login-field-error {
+        color: #f87171;
+        font-size: 11.5px;
+        margin-top: 4px;
+        display: block;
+    }
+
+    .login-options {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+    }
+
+    .login-remember {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #9a9484;
+        cursor: pointer;
+    }
+
+    .login-remember input[type="checkbox"] {
+        accent-color: #c8a961;
+        width: 16px;
+        height: 16px;
+    }
+
+    .login-button {
+        width: 100%;
+        padding: 14px;
+        background: linear-gradient(135deg, #c8a961 0%, #a08940 100%);
+        color: #0a0a0c;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .login-button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 24px rgba(200,169,97,0.25);
+    }
+
+    .login-button:active {
+        transform: translateY(0);
+    }
+
+    .login-demo-hint {
+        margin-top: 24px;
+        padding: 14px;
+        background: rgba(200,169,97,0.06);
+        border: 1px solid rgba(200,169,97,0.15);
+        border-radius: 8px;
+        font-size: 12px;
+        color: #c8a961;
+        text-align: center;
+        line-height: 1.6;
+    }
+
+    .login-demo-hint span {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+
+    .login-demo-hint code {
+        background: rgba(255,255,255,0.05);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11.5px;
+        color: #d4bf7e;
+    }
+
+    @@media (max-width: 900px) {
+        .login-branding { display: none; }
+        .login-form-panel { width: 100%; min-width: unset; }
+    }
+</style>
+
+@code {
+    private string? errorMessage;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+
+    public async Task LoginUser()
+    {
+        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+        if (result.Succeeded)
+        {
+            Logger.LogInformation("User logged in.");
+            RedirectManager.RedirectTo(ReturnUrl);
+        }
+        else if (result.RequiresTwoFactor)
+        {
+            RedirectManager.RedirectTo(
+                "Account/LoginWith2fa",
+                new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = Input.RememberMe });
+        }
+        else if (result.IsLockedOut)
+        {
+            Logger.LogWarning("User account locked out.");
+            RedirectManager.RedirectTo("Account/Lockout");
+        }
+        else
+        {
+            errorMessage = "البريد الإلكتروني أو كلمة المرور غير صحيحة. حاول مرة أخرى.";
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = "";
+
+        [Required]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [Display(Name = "تذكرني")]
+        public bool RememberMe { get; set; }
+    }
+}

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WatchStore.Core/WatchStore.Core.csproj" />
+    <Project Path="src/WatchStore.Infrastructure/WatchStore.Infrastructure.csproj" />
+    <Project Path="src/WatchStore.Web/WatchStore.Web.csproj" />
+  </Folder>
+</Solution>

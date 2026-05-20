@@ -1,0 +1,177 @@
+@page "/inventory/add-product"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject IProductService ProductService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>إضافة منتج — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">إضافة منتج جديد</h1>
+        <p class="page-subheading">أضف منتجاً جديداً للمخزون مع الكمية الأولية</p>
+    </div>
+    <a href="/inventory" class="btn btn-outline">→ رجوع للمخزون</a>
+</div>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success")">@_message</div>
+}
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-title">بيانات المنتج</div>
+
+        <div class="form-group">
+            <label class="form-label">كود المنتج (تلقائي)</label>
+            <input class="form-control" value="@_nextCode" disabled style="opacity:0.6" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">اسم المنتج *</label>
+            <input class="form-control" @bind="_name" placeholder="مثال: Rolex Submariner Date" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">الماركة *</label>
+            <input class="form-control" @bind="_brand" placeholder="مثال: Rolex" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">الفئة *</label>
+            <select class="form-control" @bind="_category">
+                <option value="">— اختر الفئة —</option>
+                <option value="Luxury">فاخرة (Luxury)</option>
+                <option value="Sport">رياضية (Sport)</option>
+                <option value="Classic">كلاسيكية (Classic)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">رقم الموديل</label>
+            <input class="form-control" @bind="_modelNumber" placeholder="مثال: 126610LN" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">SKU (رمز المورد) *</label>
+            <input class="form-control" @bind="_sku" placeholder="مثال: ROL-SUB-001" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">الباركود (اختياري)</label>
+            <input class="form-control" @bind="_barcode" placeholder="EAN / UPC" />
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">التسعير والمخزون</div>
+
+        <div class="form-group">
+            <label class="form-label">سعر التكلفة (ج.م) *</label>
+            <input type="number" class="form-control" @bind="_costPrice" min="0" step="0.01" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">سعر البيع (ج.م) *</label>
+            <input type="number" class="form-control" @bind="_salePrice" min="0" step="0.01" />
+        </div>
+
+        <div style="border-top:1px solid var(--border);margin:20px 0;padding-top:20px">
+            <div class="card-title" style="margin-bottom:14px">المخزون الأولي</div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">الكمية الأولية *</label>
+            <input type="number" class="form-control" @bind="_initialQty" min="0" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">حد التنبيه (المخزون المنخفض)</label>
+            <input type="number" class="form-control" @bind="_threshold" min="0" />
+        </div>
+
+        @if (_salePrice > 0 && _costPrice > 0)
+        {
+            <div style="background:var(--bg-primary);border-radius:var(--radius-sm);padding:14px;margin-top:8px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                    <span class="text-muted">هامش الربح</span>
+                    <span class="fw-600 text-accent">@((_salePrice - _costPrice).ToString("N0")) ج.م</span>
+                </div>
+                <div style="display:flex;justify-content:space-between">
+                    <span class="text-muted">نسبة الربح</span>
+                    <span class="fw-600 text-success">@(((_salePrice - _costPrice) / _costPrice * 100).ToString("F0"))%</span>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<div style="margin-top:20px;display:flex;gap:12px">
+    <button class="btn btn-primary" @onclick="SubmitAsync" disabled="@_submitting">
+        @(_submitting ? "جاري الحفظ..." : "✅ حفظ المنتج")
+    </button>
+    <a href="/inventory" class="btn btn-outline">إلغاء</a>
+</div>
+
+@code {
+    private string _nextCode = "...";
+    private string _name = "";
+    private string _brand = "";
+    private string _category = "";
+    private string _modelNumber = "";
+    private string _sku = "";
+    private string _barcode = "";
+    private decimal _costPrice;
+    private decimal _salePrice;
+    private int _initialQty = 1;
+    private int _threshold = 2;
+    private string _message = "";
+    private bool _isError;
+    private bool _submitting;
+    private string _userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.Identity?.Name ?? "system";
+        _nextCode = await ProductService.GenerateNextProductCodeAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        _message = "";
+        if (string.IsNullOrWhiteSpace(_name)) { _message = "الرجاء إدخال اسم المنتج."; _isError = true; return; }
+        if (string.IsNullOrWhiteSpace(_brand)) { _message = "الرجاء إدخال الماركة."; _isError = true; return; }
+        if (string.IsNullOrWhiteSpace(_category)) { _message = "الرجاء اختيار الفئة."; _isError = true; return; }
+        if (string.IsNullOrWhiteSpace(_sku)) { _message = "الرجاء إدخال رمز SKU."; _isError = true; return; }
+        if (_costPrice <= 0) { _message = "الرجاء إدخال سعر التكلفة."; _isError = true; return; }
+        if (_salePrice <= 0) { _message = "الرجاء إدخال سعر البيع."; _isError = true; return; }
+
+        _submitting = true;
+        try
+        {
+            var product = new Product
+            {
+                Name = _name,
+                Brand = _brand,
+                Category = _category,
+                ModelNumber = string.IsNullOrWhiteSpace(_modelNumber) ? null : _modelNumber,
+                SKU = _sku,
+                Barcode = string.IsNullOrWhiteSpace(_barcode) ? null : _barcode,
+                CostPrice = _costPrice,
+                SalePrice = _salePrice
+            };
+
+            await ProductService.CreateProductAsync(product, _initialQty, _threshold, _userId);
+            Nav.NavigateTo("/inventory");
+        }
+        catch (Exception ex)
+        {
+            _message = $"خطأ: {ex.Message}";
+            _isError = true;
+            _submitting = false;
+        }
+    }
+}

@@ -1,0 +1,169 @@
+@page "/inventory"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject IInventoryService InventoryService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>المخزون — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">المخزون</h1>
+        <p class="page-subheading">مستويات المخزون الفعلية لجميع المنتجات</p>
+    </div>
+    <div class="header-actions">
+        <a href="/inventory/add-product" class="btn btn-primary">➕ إضافة منتج جديد</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success")">@_message</div>
+}
+
+<div class="table-container" style="margin-bottom:24px">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>الكود</th>
+                <th>المنتج</th>
+                <th>الماركة</th>
+                <th>SKU</th>
+                <th>الباركود</th>
+                <th>الفئة</th>
+                <th>بالمخزن</th>
+                <th>محجوز</th>
+                <th>متاح</th>
+                <th>حد التنبيه</th>
+                <th>الحالة</th>
+                <th>إجراء</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var inv in _inventories)
+            {
+                <tr>
+                    <td class="text-accent fw-600" style="font-family:'JetBrains Mono',monospace;font-size:12px">@inv.Product.ProductCode</td>
+                    <td class="fw-600">@inv.Product.Name</td>
+                    <td class="text-muted">@inv.Product.Brand</td>
+                    <td class="text-muted" style="font-size:12px">@inv.Product.SKU</td>
+                    <td class="text-muted" style="font-family:'JetBrains Mono',monospace;font-size:11px">@(inv.Product.Barcode ?? "—")</td>
+                    <td class="text-muted">@inv.Product.Category</td>
+                    <td>@inv.QuantityOnHand</td>
+                    <td class="text-warning">@inv.QuantityReserved</td>
+                    <td class="@(inv.QuantityAvailable <= inv.LowStockThreshold ? "text-danger fw-600" : "text-success fw-600")">
+                        @inv.QuantityAvailable
+                    </td>
+                    <td class="text-muted">@inv.LowStockThreshold</td>
+                    <td>
+                        @if (inv.IsLowStock)
+                        {
+                            <span class="badge badge-cancelled">⚠ منخفض</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-completed">✓ جيد</span>
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-outline btn-sm" @onclick="() => OpenAdjust(inv)">تعديل</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (_adjusting != null)
+{
+    <div style="position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000">
+        <div class="card" style="width:440px;max-width:95vw">
+            <div class="card-title" style="font-size:15px;color:var(--text-primary)">
+                تعديل المخزون — @_adjusting.Product.Name
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">نوع التعديل</label>
+                <select class="form-control" @bind="_adjType">
+                    <option value="Restock">استلام بضاعة</option>
+                    <option value="Damage">تالف</option>
+                    <option value="Return">مرتجع</option>
+                    <option value="Correction">تصحيح</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">الكمية (موجب = إضافة، سالب = خصم)</label>
+                <input type="number" class="form-control" @bind="_adjDelta" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">السبب *</label>
+                <input class="form-control" @bind="_adjReason" placeholder="مثال: استلام 5 قطع من المورد" />
+            </div>
+
+            <div style="display:flex;gap:10px;margin-top:6px">
+                <button class="btn btn-primary" @onclick="SaveAdjustmentAsync">حفظ التعديل</button>
+                <button class="btn btn-outline" @onclick="() => _adjusting = null">إلغاء</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<InventoryEntity> _inventories = [];
+    private InventoryEntity? _adjusting;
+    private AdjustmentType _adjType = AdjustmentType.Restock;
+    private int _adjDelta = 1;
+    private string _adjReason = "";
+    private string _message = "";
+    private bool _isError;
+    private string _userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.Identity?.Name ?? "system";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _inventories = await Db.Inventories
+            .Include(i => i.Product)
+            .Where(i => i.Product.IsActive)
+            .OrderBy(i => i.Product.Brand)
+            .ThenBy(i => i.Product.Name)
+            .ToListAsync();
+    }
+
+    private void OpenAdjust(InventoryEntity inv)
+    {
+        _adjusting = inv;
+        _adjDelta = 1;
+        _adjReason = "";
+        _adjType = AdjustmentType.Restock;
+        _message = "";
+    }
+
+    private async Task SaveAdjustmentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_adjReason))
+        {
+            _message = "الرجاء إدخال سبب التعديل.";
+            _isError = true;
+            return;
+        }
+
+        await InventoryService.AdjustStockAsync(
+            _adjusting!.ProductId, _adjDelta, _adjType, _adjReason, _userId);
+
+        _adjusting = null;
+        _message = "تم حفظ تعديل المخزون بنجاح.";
+        _isError = false;
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,17 @@
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Infrastructure.deps.json
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Infrastructure.runtimeconfig.json
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Infrastructure.dll
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Infrastructure.pdb
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Core.dll
+D:\Watch Store\src\WatchStore.Infrastructure\bin\Debug\net8.0\WatchStore.Core.pdb
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.csproj.AssemblyReference.cache
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.GeneratedMSBuildEditorConfig.editorconfig
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.AssemblyInfoInputs.cache
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.AssemblyInfo.cs
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.csproj.CoreCompileInputs.cache
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchSto.D9A08E19.Up2Date
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.dll
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\refint\WatchStore.Infrastructure.dll
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.pdb
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\WatchStore.Infrastructure.genruntimeconfig.cache
+D:\Watch Store\src\WatchStore.Infrastructure\obj\Debug\net8.0\ref\WatchStore.Infrastructure.dll

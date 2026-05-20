@@ -1,0 +1,233 @@
+@page "/reports"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject IJSRuntime JS
+@using Microsoft.EntityFrameworkCore
+@using ClosedXML.Excel
+
+<PageTitle>التقارير — متجر الساعات</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-heading">التقارير</h1>
+        <p class="page-subheading">أداء المبيعات ومؤشرات المخزون</p>
+    </div>
+    <button class="btn btn-primary" @onclick="ExportExcelAsync">📥 تصدير Excel</button>
+</div>
+
+<div class="card" style="margin-bottom:20px;padding:16px">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div class="form-group" style="margin:0">
+            <label class="form-label">من</label>
+            <input type="date" class="form-control" @bind="_from" />
+        </div>
+        <div class="form-group" style="margin:0">
+            <label class="form-label">إلى</label>
+            <input type="date" class="form-control" @bind="_to" />
+        </div>
+        <button class="btn btn-outline btn-sm" style="margin-top:18px" @onclick="LoadAsync">تطبيق</button>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="spinner"></div>
+}
+else
+{
+    <div class="kpi-grid" style="margin-bottom:24px">
+        <div class="kpi-card">
+            <div class="kpi-icon green">💰</div>
+            <div class="kpi-value">@_totalRevenue.ToString("N0") ج.م</div>
+            <div class="kpi-label">إجمالي الإيرادات</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon gold">📦</div>
+            <div class="kpi-value">@_totalOrders</div>
+            <div class="kpi-label">الطلبات المكتملة</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon blue">📊</div>
+            <div class="kpi-value">@_avgOrder.ToString("N0") ج.م</div>
+            <div class="kpi-label">متوسط قيمة الطلب</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon amber">🏆</div>
+            <div class="kpi-value">@(_topChannel != null ? ChannelNameAr(_topChannel.Value.Key) : "—")</div>
+            <div class="kpi-label">أفضل قناة</div>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:24px">
+        <div class="card">
+            <div class="card-title">الإيرادات حسب القناة</div>
+            @foreach (var (channel, revenue) in _byChannel)
+            {
+                var pct = _totalRevenue > 0 ? (double)revenue / (double)_totalRevenue * 100 : 0;
+                <div style="margin-top:14px">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                        <span>@ChannelNameAr(channel)</span>
+                        <span class="fw-600">@revenue.ToString("N0") ج.م <span class="text-muted">(@pct.ToString("F0")%)</span></span>
+                    </div>
+                    <div style="background:var(--bg-primary);border-radius:4px;height:8px;overflow:hidden">
+                        <div style="height:100%;width:@(pct.ToString("F0"))%;background:var(--accent);border-radius:4px"></div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <div class="card-title">المنتجات الأكثر مبيعاً</div>
+            <table class="data-table" style="margin-top:8px">
+                <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>الإيرادات</th></tr></thead>
+                <tbody>
+                    @{int rank = 1;}
+                    @foreach (var p in _topProducts)
+                    {
+                        <tr>
+                            <td class="text-muted">@rank++</td>
+                            <td class="fw-600">@p.ProductName</td>
+                            <td>@p.UnitsSold</td>
+                            <td class="text-accent fw-600">@p.Revenue.ToString("N0") ج.م</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">الطلبات حسب الحالة</div>
+        <table class="data-table" style="margin-top:8px">
+            <thead><tr><th>الحالة</th><th>العدد</th><th>الإيرادات</th></tr></thead>
+            <tbody>
+                @foreach (var s in _byStatus)
+                {
+                    <tr>
+                        <td><span class="badge @GetStatusBadge(s.Status)">@StatusNameAr(s.Status)</span></td>
+                        <td>@s.Count</td>
+                        <td class="fw-600">@s.Revenue.ToString("N0") ج.م</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private DateTime _from = DateTime.Today.AddDays(-30);
+    private DateTime _to   = DateTime.Today;
+
+    private decimal _totalRevenue;
+    private int _totalOrders;
+    private decimal _avgOrder;
+    private KeyValuePair<OrderChannel, decimal>? _topChannel;
+
+    private List<(OrderChannel Key, decimal Value)> _byChannel = [];
+    private List<(OrderStatus Status, int Count, decimal Revenue)> _byStatus = [];
+    private List<(string ProductName, int UnitsSold, decimal Revenue)> _topProducts = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        var orders = await Db.Orders
+            .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Where(o => o.CreatedAt.Date >= _from.Date && o.CreatedAt.Date <= _to.Date)
+            .ToListAsync();
+
+        var completed = orders.Where(o => o.Status == OrderStatus.Completed).ToList();
+
+        _totalRevenue = completed.Sum(o => o.TotalAmount);
+        _totalOrders  = completed.Count;
+        _avgOrder     = _totalOrders > 0 ? _totalRevenue / _totalOrders : 0;
+
+        _byChannel = Enum.GetValues<OrderChannel>()
+            .Select(ch => (ch, completed.Where(o => o.Channel == ch).Sum(o => o.TotalAmount)))
+            .OrderByDescending(x => x.Item2)
+            .ToList();
+
+        _topChannel = _byChannel.Any()
+            ? (KeyValuePair<OrderChannel, decimal>?)new KeyValuePair<OrderChannel, decimal>(_byChannel[0].Item1, _byChannel[0].Item2)
+            : null;
+
+        _byStatus = Enum.GetValues<OrderStatus>()
+            .Select(s => (s, orders.Count(o => o.Status == s), orders.Where(o => o.Status == s).Sum(o => o.TotalAmount)))
+            .Where(x => x.Item2 > 0)
+            .OrderByDescending(x => x.Item2)
+            .ToList();
+
+        _topProducts = completed
+            .SelectMany(o => o.Items)
+            .GroupBy(i => i.Product?.Name ?? "غير معروف")
+            .Select(g => (g.Key, g.Sum(i => i.Quantity), g.Sum(i => i.Quantity * i.UnitPrice)))
+            .OrderByDescending(x => x.Item3)
+            .Take(5)
+            .ToList();
+
+        _loading = false;
+    }
+
+    private async Task ExportExcelAsync()
+    {
+        var orders = await Db.Orders
+            .Include(o => o.Customer)
+            .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Where(o => o.CreatedAt.Date >= _from.Date && o.CreatedAt.Date <= _to.Date)
+            .ToListAsync();
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("الطلبات");
+        ws.Cell(1, 1).Value = "رقم الطلب";
+        ws.Cell(1, 2).Value = "العميل";
+        ws.Cell(1, 3).Value = "القناة";
+        ws.Cell(1, 4).Value = "الحالة";
+        ws.Cell(1, 5).Value = "الإجمالي";
+        ws.Cell(1, 6).Value = "التاريخ";
+        var row = 2;
+        foreach (var o in orders)
+        {
+            ws.Cell(row, 1).Value = o.OrderNumber;
+            ws.Cell(row, 2).Value = o.Customer?.FullName;
+            ws.Cell(row, 3).Value = o.Channel.ToString();
+            ws.Cell(row, 4).Value = o.Status.ToString();
+            ws.Cell(row, 5).Value = (double)o.TotalAmount;
+            ws.Cell(row, 6).Value = o.CreatedAt.ToString("yyyy-MM-dd");
+            row++;
+        }
+        ws.Columns().AdjustToContents();
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        var bytes = ms.ToArray();
+        var base64 = Convert.ToBase64String(bytes);
+        await JS.InvokeVoidAsync("downloadFileFromBase64", base64, $"WatchStore_Report_{DateTime.Today:yyyy-MM-dd}.xlsx");
+    }
+
+    private static string StatusNameAr(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending => "قيد الانتظار", OrderStatus.Confirmed => "مؤكد",
+        OrderStatus.Preparing => "قيد التجهيز", OrderStatus.Ready => "جاهز",
+        OrderStatus.Shipped => "تم الشحن", OrderStatus.Completed => "مكتمل",
+        OrderStatus.Cancelled => "ملغي", _ => ""
+    };
+
+    private static string ChannelNameAr(OrderChannel c) => c switch
+    {
+        OrderChannel.Website => "الموقع", OrderChannel.SocialMedia => "التواصل الاجتماعي",
+        OrderChannel.InStore => "المتجر", _ => ""
+    };
+
+    private static string GetStatusBadge(OrderStatus s) => s switch
+    {
+        OrderStatus.Pending => "badge-pending", OrderStatus.Confirmed => "badge-confirmed",
+        OrderStatus.Preparing => "badge-preparing", OrderStatus.Ready => "badge-ready",
+        OrderStatus.Shipped => "badge-shipped", OrderStatus.Completed => "badge-completed",
+        OrderStatus.Cancelled => "badge-cancelled", _ => ""
+    };
+}

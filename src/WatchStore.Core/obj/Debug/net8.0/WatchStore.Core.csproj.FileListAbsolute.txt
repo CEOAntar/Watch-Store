@@ -1,0 +1,11 @@
+D:\Watch Store\src\WatchStore.Core\bin\Debug\net8.0\WatchStore.Core.deps.json
+D:\Watch Store\src\WatchStore.Core\bin\Debug\net8.0\WatchStore.Core.dll
+D:\Watch Store\src\WatchStore.Core\bin\Debug\net8.0\WatchStore.Core.pdb
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.AssemblyInfoInputs.cache
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.AssemblyInfo.cs
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.csproj.CoreCompileInputs.cache
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.dll
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\refint\WatchStore.Core.dll
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\WatchStore.Core.pdb
+D:\Watch Store\src\WatchStore.Core\obj\Debug\net8.0\ref\WatchStore.Core.dll
